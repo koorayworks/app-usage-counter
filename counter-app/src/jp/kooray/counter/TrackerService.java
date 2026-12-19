@@ -167,7 +167,12 @@ public class TrackerService extends Service {
                     }
                 }
             } else if ("/ping".equals(path)) {
-                response = "app-usage-counter";
+                String nonce = params.get("nonce");
+                if (nonce == null) {
+                    response = "app-usage-counter";
+                } else {
+                    response = "app-usage-counter:" + hmac(token(this), nonce);
+                }
             } else if ("/api/summary".equals(path)) {
                 type = "application/json; charset=utf-8";
                 response = summaryJson();
@@ -207,6 +212,20 @@ public class TrackerService extends Service {
             }
         }
         return m;
+    }
+
+    static String hmac(String key, String data) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(
+                    key.getBytes("UTF-8"), "HmacSHA256"));
+            byte[] raw = mac.doFinal(data.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : raw) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private String summaryJson() {

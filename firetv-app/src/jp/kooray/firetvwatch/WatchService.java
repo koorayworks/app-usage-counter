@@ -148,7 +148,7 @@ public class WatchService extends Service {
     }
 
     /** Scan the local /24 for the counter tablet (GET /ping). */
-    private String discover() {
+    private String discover(final String token) {
         try {
             java.util.Enumeration<java.net.NetworkInterface> ifs =
                     java.net.NetworkInterface.getNetworkInterfaces();
@@ -179,16 +179,21 @@ public class WatchService extends Service {
                             String host = pre + i;
                             HttpURLConnection c = null;
                             try {
+                                String nonce = String.valueOf(
+                                        System.nanoTime()) + host;
                                 c = (HttpURLConnection) new URL(
-                                        "http://" + host + ":8765/ping").openConnection();
+                                        "http://" + host + ":8765/ping?nonce="
+                                                + nonce).openConnection();
                                 c.setConnectTimeout(300);
                                 c.setReadTimeout(300);
                                 InputStream in = c.getInputStream();
-                                byte[] buf = new byte[64];
+                                byte[] buf = new byte[256];
                                 int n = in.read(buf);
                                 in.close();
-                                if (n > 0 && new String(buf, 0, n, "UTF-8")
-                                        .contains("app-usage-counter")) {
+                                String expected = "app-usage-counter:"
+                                        + hmac(token, nonce);
+                                if (n > 0 && expected.equals(
+                                        new String(buf, 0, n, "UTF-8").trim())) {
                                     found[0] = host + ":8765";
                                     return;
                                 }
@@ -213,6 +218,20 @@ public class WatchService extends Service {
         }
     }
 
+    static String hmac(String key, String data) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(
+                    key.getBytes("UTF-8"), "HmacSHA256"));
+            byte[] raw = mac.doFinal(data.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : raw) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private void send(String state) {
         SharedPreferences p = prefs(this);
         String tablet = p.getString("tablet", "");
@@ -222,7 +241,7 @@ public class WatchService extends Service {
             return;
         }
         if (tablet.length() > 0 && trySend(tablet, token, state)) return;
-        String found = discover();
+        String found = discover(token);
         if (found != null) trySend(found, token, state);
     }
 }

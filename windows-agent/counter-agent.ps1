@@ -29,8 +29,13 @@ function Find-Tablet {
     foreach ($i in 1..254) {
         $host2 = "$prefix$i"
         try {
-            $r = Invoke-WebRequest -Uri "http://${host2}:8765/ping" -UseBasicParsing -TimeoutSec 1
-            if ($r.Content -match "app-usage-counter") {
+            $nonce = [guid]::NewGuid().ToString()
+            $r = Invoke-WebRequest -Uri "http://${host2}:8765/ping?nonce=$nonce" -UseBasicParsing -TimeoutSec 1
+            $hmac = New-Object System.Security.Cryptography.HMACSHA256
+            $hmac.Key = [Text.Encoding]::UTF8.GetBytes($Token)
+            $hash = ($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($nonce)) |
+                ForEach-Object { $_.ToString("x2") }) -join ""
+            if ($r.Content.Trim() -eq "app-usage-counter:$hash") {
                 Write-Host "タブレット発見: $host2"
                 return "${host2}:8765"
             }
