@@ -1,0 +1,224 @@
+package jp.kooray.counter;
+
+import android.app.Notification;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.wifi.WifiManager;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.util.Log;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+public class TrackerService extends Service {
+    private static final String TAG = "Counter";
+    public static final int PORT = 8765;
+    private Db db;
+    private ServerSocket server;
+    private volatile boolean running;
+    private PowerManager.WakeLock wakeLock;
+    private WifiManager.WifiLock wifiLock;
+
+    public static String token(Context c) {
+        SharedPreferences p = c.getSharedPreferences("counter", MODE_PRIVATE);
+        String t = p.getString("token", null);
+        if (t == null) {
+            t = UUID.randomUUID().toString().substring(0, 8);
+            p.edit().putString("token", t).apply();
+        }
+        return t;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        db = new Db(this);
+        token(this);
+
+        Notification.Builder b = new Notification.Builder(this)
+                .setContentTitle("使用時間カウンタ")
+                .setContentText("記録中")
+                .setSmallIcon(android.R.drawable.ic_dialog_info);
+        startForeground(1, b.build());
+
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "counter:cpu");
+        wakeLock.acquire();
+        WifiManager wm = (WifiManager) getApplicationContext()
+                .getSystemService(Context.WIFI_SERVICE);
+        wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "counter:wifi");
+        wifiLock.acquire();
+
+        running = true;
+        new Thread(new Runnable() {
+            public void run() { serve(); }
+        }, "http").start();
+        new Thread(new Runnable() {
+            public void run() {
+                while (running) {
+                    try {
+                        Thread.sleep(10000);
+                        db.closeStale(System.currentTimeMillis(), 25000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }
+        }, "stale").start();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        return START_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        try { if (server != null) server.close(); } catch (Exception ignored) {}
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+        super.onDestroy();
+    }
+
+    private void serve() {
+        try {
+            server = new ServerSocket(PORT);
+            Log.i(TAG, "listening on " + PORT);
+            while (running) {
+                final Socket s = server.accept();
+                new Thread(new Runnable() {
+                    public void run() { handle(s); }
+                }).start();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "server error", e);
+        }
+    }
+
+    private void handle(Socket s) {
+        try {
+            BufferedReader in = new BufferedReader(
+                    new InputStreamReader(s.getInputStream(), "UTF-8"));
+            String line = in.readLine();
+            if (line == null) { s.close(); return; }
+            String[] parts = line.split(" ");
+            String path = parts.length > 1 ? parts[1] : "/";
+            // drain headers
+            String h;
+            int contentLength = 0;
+            while ((h = in.readLine()) != null && h.length() > 0) {
+                if (h.toLowerCase().startsWith("content-length:")) {
+                    contentLength = Integer.parseInt(h.substring(15).trim());
+                }
+            }
+            String body = "";
+            if (contentLength > 0) {
+                char[] buf = new char[contentLength];
+                int read = 0;
+                while (read < contentLength) {
+                    int n = in.read(buf, read, contentLength - read);
+                    if (n < 0) break;
+                    read += n;
+                }
+                body = new String(buf, 0, read);
+            }
+
+            String query = "";
+            int q = path.indexOf('?');
+            if (q >= 0) {
+                query = path.substring(q + 1);
+                path = path.substring(0, q);
+            }
+            Map<String, String> params = parseParams(query);
+            params.putAll(parseParams(body));
+
+            String response;
+            String type = "text/plain; charset=utf-8";
+            int code = 200;
+            if ("/event".equals(path)) {
+                if (!token(this).equals(params.get("token"))) {
+                    code = 403;
+                    response = "bad token";
+                } else {
+                    String app = params.get("app");
+                    String state = params.get("state");
+                    if (app == null || state == null) {
+                        code = 400;
+                        response = "missing app/state";
+                    } else {
+                        db.event(app, state, System.currentTimeMillis());
+                        response = "ok";
+                    }
+                }
+            } else if ("/api/summary".equals(path)) {
+                type = "application/json; charset=utf-8";
+                response = summaryJson();
+            } else if ("/sessions.csv".equals(path)) {
+                type = "text/csv; charset=utf-8";
+                response = db.sessionsCsv();
+            } else {
+                response = "counter ok";
+            }
+
+            byte[] bytes = response.getBytes("UTF-8");
+            OutputStream out = s.getOutputStream();
+            String head = "HTTP/1.1 " + code + " OK\r\n" +
+                    "Content-Type: " + type + "\r\n" +
+                    "Content-Length: " + bytes.length + "\r\n" +
+                    "Connection: close\r\n\r\n";
+            out.write(head.getBytes("UTF-8"));
+            out.write(bytes);
+            out.flush();
+            s.close();
+        } catch (Exception e) {
+            Log.e(TAG, "handle error", e);
+            try { s.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private Map<String, String> parseParams(String s) {
+        Map<String, String> m = new HashMap<String, String>();
+        if (s == null || s.length() == 0) return m;
+        for (String pair : s.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0) {
+                try {
+                    m.put(URLDecoder.decode(pair.substring(0, eq), "UTF-8"),
+                            URLDecoder.decode(pair.substring(eq + 1), "UTF-8"));
+                } catch (Exception ignored) {}
+            }
+        }
+        return m;
+    }
+
+    private String summaryJson() {
+        long now = System.currentTimeMillis();
+        long dayStart = Db.jstDayStart(now);
+        Map<String, Long> today = db.totals(dayStart, dayStart + 86400000L, now);
+        StringBuilder sb = new StringBuilder("{");
+        boolean first = true;
+        for (Map.Entry<String, Long> e : today.entrySet()) {
+            if (!first) sb.append(',');
+            first = false;
+            sb.append('"').append(e.getKey()).append("\":").append(e.getValue());
+        }
+        sb.append('}');
+        return sb.toString();
+    }
+}

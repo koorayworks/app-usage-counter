@@ -1,0 +1,175 @@
+package jp.kooray.counter;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public class MainActivity extends Activity {
+    private Db db;
+    private TextView body;
+    private Handler handler = new Handler();
+    private Runnable ticker = new Runnable() {
+        public void run() {
+            refresh();
+            handler.postDelayed(this, 2000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        db = new Db(this);
+        startService(new Intent(this, TrackerService.class));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.rgb(16, 18, 24));
+        root.setPadding(48, 36, 48, 36);
+
+        TextView title = new TextView(this);
+        title.setText("今日の使用時間");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(28);
+        root.addView(title);
+
+        ScrollView scroll = new ScrollView(this);
+        body = new TextView(this);
+        body.setTextColor(Color.rgb(230, 233, 240));
+        body.setTextSize(22);
+        body.setLineSpacing(6, 1.15f);
+        scroll.addView(body);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        Button settings = new Button(this);
+        settings.setText("設定を開く");
+        settings.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            }
+        });
+        root.addView(settings);
+
+        setContentView(root);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        handler.post(ticker);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(ticker);
+    }
+
+    private String ip() {
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext()
+                    .getSystemService(WIFI_SERVICE);
+            WifiInfo info = wm.getConnectionInfo();
+            int ip = info.getIpAddress();
+            if (ip == 0) return "Wi-Fi未接続";
+            return String.format(Locale.US, "%d.%d.%d.%d",
+                    ip & 0xff, (ip >> 8) & 0xff, (ip >> 16) & 0xff, (ip >> 24) & 0xff);
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    private static String fmtDur(long sec) {
+        long h = sec / 3600;
+        long m = (sec % 3600) / 60;
+        long s = sec % 60;
+        if (h > 0) return h + "時間" + m + "分";
+        if (m > 0) return m + "分" + s + "秒";
+        return s + "秒";
+    }
+
+    private void refresh() {
+        long now = System.currentTimeMillis();
+        long dayStart = Db.jstDayStart(now);
+        Map<String, Long> today = db.totals(dayStart, dayStart + 86400000L, now);
+        List<String> active = db.activeApps();
+
+        SimpleDateFormat dayFmt = new SimpleDateFormat("M月d日 (E)", Locale.JAPANESE);
+        dayFmt.setTimeZone(Db.JST);
+        SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.JAPANESE);
+        hm.setTimeZone(Db.JST);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(dayFmt.format(new Date(now))).append("  ")
+                .append(hm.format(new Date(now))).append("\n\n");
+
+        if (today.isEmpty()) {
+            sb.append("まだ記録がありません\n");
+        } else {
+            for (Map.Entry<String, Long> e : today.entrySet()) {
+                sb.append(e.getKey()).append("  ")
+                        .append(fmtDur(e.getValue()));
+                if (active.contains(e.getKey())) sb.append("  ●計測中");
+                sb.append("\n");
+            }
+        }
+
+        sb.append("\n― 直近の記録 ―\n");
+        List<Db.Session> recent = db.recent(10);
+        if (recent.isEmpty()) sb.append("なし\n");
+        for (Db.Session s : recent) {
+            sb.append(hm.format(new Date(s.startMs))).append("〜");
+            if (s.endMs == 0) {
+                sb.append("計測中");
+            } else {
+                sb.append(hm.format(new Date(s.endMs)))
+                        .append(" (").append(fmtDur((s.endMs - s.startMs) / 1000)).append(")");
+            }
+            sb.append("  ").append(s.app).append("\n");
+        }
+
+        sb.append("\n― 直近7日 ―\n");
+        SimpleDateFormat md = new SimpleDateFormat("M/d", Locale.JAPANESE);
+        md.setTimeZone(Db.JST);
+        for (int i = 6; i >= 0; i--) {
+            long from = dayStart - i * 86400000L;
+            Map<String, Long> t = db.totals(from, from + 86400000L, now);
+            sb.append(md.format(new Date(from))).append("  ");
+            if (t.isEmpty()) {
+                sb.append("-\n");
+            } else {
+                boolean first = true;
+                for (Map.Entry<String, Long> e : t.entrySet()) {
+                    if (!first) sb.append(" / ");
+                    first = false;
+                    sb.append(e.getKey()).append(" ").append(fmtDur(e.getValue()));
+                }
+                sb.append("\n");
+            }
+        }
+
+        sb.append("\nこのタブレット: ").append(ip())
+                .append(":").append(TrackerService.PORT)
+                .append("  トークン: ").append(TrackerService.token(this))
+                .append("\n");
+        body.setText(sb.toString());
+    }
+}

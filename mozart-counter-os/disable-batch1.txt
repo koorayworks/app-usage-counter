@@ -1,0 +1,11 @@
+org.prowl.torquefree
+jp.co.yahoo.android.apps.navi
+another.music.player
+com.google.android.youtube
+com.google.android.gm
+com.google.android.apps.maps
+com.google.android.apps.photos
+com.android.chrome
+com.google.android.apps.docs
+com.google.android.googlequicksearchbox
+com.google.android.apps.tachyon

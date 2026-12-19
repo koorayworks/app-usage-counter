@@ -1,0 +1,5 @@
+com.android.vending
+com.google.android.gms
+com.google.android.gsf
+com.google.android.gsf.login
+com.google.android.webview

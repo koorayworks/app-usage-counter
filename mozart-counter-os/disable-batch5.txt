@@ -1,0 +1,10 @@
+com.android.providers.telephony
+com.android.mms
+com.android.mms.service
+com.android.exchange
+com.android.smspush
+org.simalliance.openmobileapi.service
+com.android.location.fused
+# RESULT: disabling this batch caused system_server crash loop / Wi-Fi service loss.
+# Re-enabled: providers.telephony, mms, simalliance, fused (one of these is required).
+# Kept disabled and stable after reboot: mms.service, smspush, exchange.
