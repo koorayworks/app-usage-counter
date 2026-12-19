@@ -126,30 +126,103 @@ public class WatchService extends Service {
         }
     }
 
-    private void send(String state) {
-        SharedPreferences p = prefs(this);
-        String tablet = p.getString("tablet", "");
-        String token = p.getString("token", "");
-        if (tablet.length() == 0 || token.length() == 0) {
-            Log.w(TAG, "tablet/token not configured");
-            return;
-        }
+    private boolean trySend(String tablet, String token, String state) {
         HttpURLConnection conn = null;
         try {
             String url = "http://" + tablet + "/event?app="
                     + URLEncoder.encode("YouTube", "UTF-8")
                     + "&state=" + state + "&token=" + token;
             conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(3000);
-            conn.setReadTimeout(3000);
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
             InputStream in = conn.getInputStream();
             byte[] buf = new byte[256];
             while (in.read(buf) > 0) { }
             in.close();
+            return conn.getResponseCode() == 200;
         } catch (Exception e) {
-            Log.e(TAG, "send failed: " + state, e);
+            return false;
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /** Scan the local /24 for the counter tablet (GET /ping). */
+    private String discover() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> ifs =
+                    java.net.NetworkInterface.getNetworkInterfaces();
+            String prefix = null;
+            while (ifs.hasMoreElements() && prefix == null) {
+                java.util.Enumeration<java.net.InetAddress> addrs =
+                        ifs.nextElement().getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    java.net.InetAddress a = addrs.nextElement();
+                    String ip = a.getHostAddress();
+                    if (!a.isLoopbackAddress() && ip.indexOf(':') < 0
+                            && ip.startsWith("192.168.")) {
+                        prefix = ip.substring(0, ip.lastIndexOf('.') + 1);
+                        break;
+                    }
+                }
+            }
+            if (prefix == null) return null;
+            final String pre = prefix;
+            final String[] found = new String[1];
+            Thread[] threads = new Thread[32];
+            for (int t = 0; t < threads.length; t++) {
+                final int start = t * 8 + 1;
+                threads[t] = new Thread(new Runnable() {
+                    public void run() {
+                        for (int i = start; i < start + 8 && i < 255; i++) {
+                            if (found[0] != null) return;
+                            String host = pre + i;
+                            HttpURLConnection c = null;
+                            try {
+                                c = (HttpURLConnection) new URL(
+                                        "http://" + host + ":8765/ping").openConnection();
+                                c.setConnectTimeout(300);
+                                c.setReadTimeout(300);
+                                InputStream in = c.getInputStream();
+                                byte[] buf = new byte[64];
+                                int n = in.read(buf);
+                                in.close();
+                                if (n > 0 && new String(buf, 0, n, "UTF-8")
+                                        .contains("app-usage-counter")) {
+                                    found[0] = host + ":8765";
+                                    return;
+                                }
+                            } catch (Exception ignored) {
+                            } finally {
+                                if (c != null) c.disconnect();
+                            }
+                        }
+                    }
+                });
+                threads[t].start();
+            }
+            for (Thread th : threads) th.join(5000);
+            if (found[0] != null) {
+                prefs(this).edit().putString("tablet", found[0]).apply();
+                Log.i(TAG, "discovered tablet " + found[0]);
+            }
+            return found[0];
+        } catch (Exception e) {
+            Log.e(TAG, "discover failed", e);
+            return null;
+        }
+    }
+
+    private void send(String state) {
+        SharedPreferences p = prefs(this);
+        String tablet = p.getString("tablet", "");
+        String token = p.getString("token", "");
+        if (token.length() == 0) {
+            Log.w(TAG, "token not configured");
+            return;
+        }
+        if (tablet.length() > 0 && trySend(tablet, token, state)) return;
+        String found = discover();
+        if (found != null) trySend(found, token, state);
     }
 }

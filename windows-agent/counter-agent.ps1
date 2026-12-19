@@ -4,7 +4,7 @@
 # 自動起動したい場合は、スタートアップフォルダにこのファイルへの
 # ショートカット（上記コマンド）を置く。
 
-$Tablet = "192.168.0.50:8765"   # タブレットのIP:ポート
+$Tablet = ""                     # 空なら自動探索（固定IP不要）
 $Token  = "xxxxxxxx"             # タブレット画面のトークン
 $Targets = @{
     "RobloxPlayerBeta" = "Roblox"
@@ -20,11 +20,34 @@ public class Fg {
 }
 "@
 
+function Find-Tablet {
+    $ip = (Get-NetIPAddress -AddressFamily IPv4 |
+        Where-Object { $_.IPAddress -like "192.168.*" } |
+        Select-Object -First 1).IPAddress
+    if (-not $ip) { return $null }
+    $prefix = $ip.Substring(0, $ip.LastIndexOf(".") + 1)
+    foreach ($i in 1..254) {
+        $host2 = "$prefix$i"
+        try {
+            $r = Invoke-WebRequest -Uri "http://${host2}:8765/ping" -UseBasicParsing -TimeoutSec 1
+            if ($r.Content -match "app-usage-counter") {
+                Write-Host "タブレット発見: $host2"
+                return "${host2}:8765"
+            }
+        } catch { }
+    }
+    return $null
+}
+
 function Send-Event($app, $state) {
+    if (-not $script:Tablet) { $script:Tablet = Find-Tablet }
+    if (-not $script:Tablet) { return }
     try {
-        $url = "http://$Tablet/event?app=$([uri]::EscapeDataString($app))&state=$state&token=$Token"
+        $url = "http://$script:Tablet/event?app=$([uri]::EscapeDataString($app))&state=$state&token=$Token"
         Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3 | Out-Null
-    } catch { }
+    } catch {
+        $script:Tablet = $null
+    }
 }
 
 $active = @{}      # app -> $true if session open

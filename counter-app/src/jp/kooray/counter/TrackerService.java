@@ -166,6 +166,8 @@ public class TrackerService extends Service {
                         response = "ok";
                     }
                 }
+            } else if ("/ping".equals(path)) {
+                response = "app-usage-counter";
             } else if ("/api/summary".equals(path)) {
                 type = "application/json; charset=utf-8";
                 response = summaryJson();
