@@ -133,8 +133,8 @@ public class MainActivity extends Activity {
                     breakView.setVisibility(View.GONE);
                     return;
                 }
-                final String[] choices = {"5分", "10分", "15分", "30分"};
-                final int[] mins = {5, 10, 15, 30};
+                final String[] choices = {"5分", "10分", "15分", "30分", "60分"};
+                final int[] mins = {5, 10, 15, 30, 60};
                 new android.app.AlertDialog.Builder(MainActivity.this)
                         .setTitle("休憩時間")
                         .setItems(choices,
