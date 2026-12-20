@@ -32,6 +32,10 @@ public class MainActivity extends Activity {
     private long breakEndAt = 0;
     private long breakFrozenTotal = -1;
     private long breakOffsetSec = 0;
+    // Display window (max of JST day start and display-reset time) that
+    // breakOffsetSec belongs to. A new day or a display reset starts a new
+    // window, so yesterday's break must not suppress today's counter.
+    private long breakWindowStart = 0;
     private Handler handler = new Handler();
     private Runnable ticker = new Runnable() {
         public void run() {
@@ -44,6 +48,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         db = new Db(this);
+        loadBreakState();
         startService(new Intent(this, TrackerService.class));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -98,7 +103,8 @@ public class MainActivity extends Activity {
         breakView.setTextSize(200);
         breakView.setGravity(Gravity.CENTER);
         breakView.setBackgroundColor(Color.rgb(16, 18, 24));
-        breakView.setVisibility(View.GONE);
+        breakView.setVisibility(breakEndAt > System.currentTimeMillis()
+                ? View.VISIBLE : View.GONE);
         pages.addView(breakView);
 
         final android.view.GestureDetector gd = new android.view.GestureDetector(
@@ -134,9 +140,10 @@ public class MainActivity extends Activity {
         breakBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (breakEndAt > 0) {
-                    breakEndAt = 0;
+                    normalizeBreakWindow();
                     breakView.setVisibility(View.GONE);
                     endBreak();
+                    refresh();
                     return;
                 }
                 final String[] choices = {"5分", "10分", "15分", "30分", "60分"};
@@ -146,9 +153,11 @@ public class MainActivity extends Activity {
                         .setItems(choices,
                                 new android.content.DialogInterface.OnClickListener() {
                             public void onClick(android.content.DialogInterface d, int w) {
+                                normalizeBreakWindow();
                                 breakEndAt = System.currentTimeMillis()
                                         + mins[w] * 60000L;
                                 breakFrozenTotal = currentTotalSec();
+                                saveBreakState();
                                 breakView.setVisibility(View.VISIBLE);
                                 refresh();
                             }
@@ -261,14 +270,68 @@ public class MainActivity extends Activity {
         return total;
     }
 
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences("counter", MODE_PRIVATE);
+    }
+
+    private long displayWindowStart(long now) {
+        return Math.max(Db.jstDayStart(now),
+                prefs().getLong("displayResetAt", 0));
+    }
+
+    private void loadBreakState() {
+        android.content.SharedPreferences p = prefs();
+        breakEndAt = p.getLong("breakEndAt", 0);
+        breakFrozenTotal = p.getLong("breakFrozenTotal", -1);
+        breakOffsetSec = p.getLong("breakOffsetSec", 0);
+        breakWindowStart = p.getLong("breakWindowStart", 0);
+        normalizeBreakWindow();
+        // A break that expired while the app was not running is finished
+        // silently (no alarm), but its viewing time stays excluded.
+        if (breakEndAt > 0 && breakEndAt <= System.currentTimeMillis()) {
+            endBreak();
+        }
+    }
+
+    private void saveBreakState() {
+        prefs().edit()
+                .putLong("breakEndAt", breakEndAt)
+                .putLong("breakFrozenTotal", breakFrozenTotal)
+                .putLong("breakOffsetSec", breakOffsetSec)
+                .putLong("breakWindowStart", breakWindowStart)
+                .apply();
+    }
+
+    // When the display window moves (midnight or password reset), the old
+    // break offset no longer applies. A break still running is re-based on
+    // the new window so viewing during it stays excluded there too.
+    private void normalizeBreakWindow() {
+        long window = displayWindowStart(System.currentTimeMillis());
+        if (breakWindowStart == window) return;
+        breakWindowStart = window;
+        breakOffsetSec = 0;
+        if (breakEndAt > window) {
+            // The break was already running when this window began, so all
+            // usage in the new window so far happened during the break.
+            breakFrozenTotal = 0;
+        } else if (breakEndAt > 0) {
+            // The break ended before this window began; exclude nothing.
+            breakFrozenTotal = currentTotalSec();
+        }
+        saveBreakState();
+    }
+
     private void endBreak() {
         if (breakFrozenTotal >= 0) {
             breakOffsetSec += Math.max(0, currentTotalSec() - breakFrozenTotal);
             breakFrozenTotal = -1;
         }
+        breakEndAt = 0;
+        saveBreakState();
     }
 
     private void refresh() {
+        normalizeBreakWindow();
         long now = System.currentTimeMillis();
         long dayStart = Db.jstDayStart(now);
         long resetAt = getSharedPreferences("counter", MODE_PRIVATE)
@@ -285,7 +348,6 @@ public class MainActivity extends Activity {
         if (breakEndAt > 0) {
             long remain = (breakEndAt - now + 999) / 1000;
             if (remain <= 0) {
-                breakEndAt = 0;
                 breakView.setVisibility(View.GONE);
                 endBreak();
                 try {
@@ -303,7 +365,7 @@ public class MainActivity extends Activity {
         long totalSec = 0;
         for (Long v : today.values()) totalSec += v;
         long shownSec = breakEndAt > 0 && breakFrozenTotal >= 0
-                ? breakFrozenTotal
+                ? Math.max(0, breakFrozenTotal - breakOffsetSec)
                 : Math.max(0, totalSec - breakOffsetSec);
         totalView.setText(String.format(Locale.US, "%d:%02d:%02d",
                 shownSec / 3600, (shownSec % 3600) / 60, shownSec % 60));
