@@ -46,12 +46,12 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(16, 18, 24));
-        root.setPadding(48, 36, 48, 36);
+        root.setPadding(32, 16, 32, 12);
 
         TextView title = new TextView(this);
         title.setText("今日の使用時間");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(28);
+        title.setTextSize(20);
         root.addView(title);
 
         android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
@@ -62,11 +62,11 @@ public class MainActivity extends Activity {
         page1.setOrientation(LinearLayout.VERTICAL);
         totalView = new TextView(this);
         totalView.setTextColor(Color.rgb(255, 209, 102));
-        totalView.setTextSize(220);
+        totalView.setTextSize(170);
         totalView.setSingleLine(true);
         totalView.setGravity(Gravity.CENTER);
         page1.addView(totalView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 2f));
         ScrollView scroll = new ScrollView(this);
         body = new TextView(this);
         body.setTextColor(Color.rgb(230, 233, 240));
@@ -119,11 +119,13 @@ public class MainActivity extends Activity {
         reset.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 new android.app.AlertDialog.Builder(MainActivity.this)
-                        .setMessage("記録を全部消しますか？")
-                        .setPositiveButton("消す",
+                        .setMessage("表示を0に戻しますか？（記録は残ります）")
+                        .setPositiveButton("戻す",
                                 new android.content.DialogInterface.OnClickListener() {
                             public void onClick(android.content.DialogInterface d, int w) {
-                                db.resetAll();
+                                getSharedPreferences("counter", MODE_PRIVATE)
+                                        .edit().putLong("displayResetAt",
+                                                System.currentTimeMillis()).apply();
                                 refresh();
                             }
                         })
@@ -184,7 +186,10 @@ public class MainActivity extends Activity {
     private void refresh() {
         long now = System.currentTimeMillis();
         long dayStart = Db.jstDayStart(now);
-        Map<String, Long> today = db.totals(dayStart, dayStart + 86400000L, now);
+        long resetAt = getSharedPreferences("counter", MODE_PRIVATE)
+                .getLong("displayResetAt", 0);
+        long dispFrom = Math.max(dayStart, resetAt);
+        Map<String, Long> today = db.totals(dispFrom, dayStart + 86400000L, now);
         List<String> active = db.activeApps();
 
         SimpleDateFormat dayFmt = new SimpleDateFormat("M月d日 (E)", Locale.JAPANESE);
