@@ -81,7 +81,10 @@ public class TrackerService extends Service {
 
     private Boolean chargingOn = null;
     private volatile long lastEventMs = System.currentTimeMillis();
-    private boolean screenOn = true;
+    // Updated by MainActivity on resume / touch, so manually waking the
+    // tablet to look at it or press the break button is not undone by the
+    // idle screen-off within seconds.
+    public static volatile long lastInteractionMs = System.currentTimeMillis();
 
     /** Keep battery between 75-80% while plugged in (bypass-ish). */
     private void chargeControl() {
@@ -107,9 +110,15 @@ public class TrackerService extends Service {
         }
     }
 
+    private boolean isInteractive() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && pm.isInteractive();
+    }
+
     private void wakeScreen() {
-        if (!screenOn) {
-            screenOn = true;
+        // Ask the system instead of trusting a cached flag: the user may
+        // have turned the screen on/off with the power button meanwhile.
+        if (!isInteractive()) {
             try {
                 Runtime.getRuntime().exec(new String[]{
                         "su", "-c", "input keyevent 224"});
@@ -119,8 +128,23 @@ public class TrackerService extends Service {
 
     /** Screen off after 3 min without Fire TV / Windows requests. */
     private void screenControl() {
-        if (screenOn && System.currentTimeMillis() - lastEventMs > 180000L) {
-            screenOn = false;
+        long now = System.currentTimeMillis();
+        long breakEndAt = getSharedPreferences("counter", MODE_PRIVATE)
+                .getLong("breakEndAt", 0);
+        if (breakEndAt > now) {
+            // Keep the countdown visible. The break-end alarm runs from
+            // MainActivity's ticker, which stops when the screen is off,
+            // so turning off mid-break would also silence the alarm.
+            return;
+        }
+        if (breakEndAt > 0 && now - breakEndAt < 60000L) {
+            // Break just ended while the screen was off (e.g. power button):
+            // wake so the alarm can actually fire.
+            wakeScreen();
+            return;
+        }
+        long lastActivityMs = Math.max(lastEventMs, lastInteractionMs);
+        if (isInteractive() && now - lastActivityMs > 180000L) {
             try {
                 Runtime.getRuntime().exec(new String[]{
                         "su", "-c", "input keyevent 223"});

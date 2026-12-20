@@ -227,7 +227,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        TrackerService.lastInteractionMs = System.currentTimeMillis();
         handler.post(ticker);
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        TrackerService.lastInteractionMs = System.currentTimeMillis();
     }
 
     @Override
@@ -350,6 +357,8 @@ public class MainActivity extends Activity {
             if (remain <= 0) {
                 breakView.setVisibility(View.GONE);
                 endBreak();
+                // Give the user 3 min with the alarm/total before idle-off.
+                TrackerService.lastInteractionMs = now;
                 try {
                     android.media.RingtoneManager.getRingtone(
                             MainActivity.this,
