@@ -118,15 +118,36 @@ public class MainActivity extends Activity {
         reset.setTextSize(12);
         reset.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                final android.widget.EditText input =
+                        new android.widget.EditText(MainActivity.this);
+                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                        | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+                final String pin = getSharedPreferences("counter", MODE_PRIVATE)
+                        .getString("resetPin", null);
                 new android.app.AlertDialog.Builder(MainActivity.this)
-                        .setMessage("表示を0に戻しますか？（記録は残ります）")
-                        .setPositiveButton("戻す",
+                        .setMessage(pin == null
+                                ? "リセット用パスワードを設定してください"
+                                : "パスワードを入れてください")
+                        .setView(input)
+                        .setPositiveButton("OK",
                                 new android.content.DialogInterface.OnClickListener() {
                             public void onClick(android.content.DialogInterface d, int w) {
-                                getSharedPreferences("counter", MODE_PRIVATE)
-                                        .edit().putLong("displayResetAt",
-                                                System.currentTimeMillis()).apply();
-                                refresh();
+                                String entered = input.getText().toString();
+                                if (pin == null) {
+                                    if (entered.length() < 4) return;
+                                    getSharedPreferences("counter", MODE_PRIVATE)
+                                            .edit().putString("resetPin", entered)
+                                            .putLong("displayResetAt",
+                                                    System.currentTimeMillis())
+                                            .apply();
+                                    refresh();
+                                } else if (pin.equals(entered)) {
+                                    getSharedPreferences("counter", MODE_PRIVATE)
+                                            .edit().putLong("displayResetAt",
+                                                    System.currentTimeMillis())
+                                            .apply();
+                                    refresh();
+                                }
                             }
                         })
                         .setNegativeButton("やめる", null)
