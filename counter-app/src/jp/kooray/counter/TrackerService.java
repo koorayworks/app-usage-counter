@@ -70,6 +70,7 @@ public class TrackerService extends Service {
                         Thread.sleep(10000);
                         db.closeStale(System.currentTimeMillis(), 25000);
                         chargeControl();
+                        screenControl();
                     } catch (InterruptedException e) {
                         return;
                     }
@@ -79,6 +80,8 @@ public class TrackerService extends Service {
     }
 
     private Boolean chargingOn = null;
+    private volatile long lastEventMs = System.currentTimeMillis();
+    private boolean screenOn = true;
 
     /** Keep battery between 75-80% while plugged in (bypass-ish). */
     private void chargeControl() {
@@ -101,6 +104,28 @@ public class TrackerService extends Service {
             }
         } catch (Exception e) {
             Log.e(TAG, "chargeControl", e);
+        }
+    }
+
+    private void wakeScreen() {
+        if (!screenOn) {
+            screenOn = true;
+            try {
+                Runtime.getRuntime().exec(new String[]{
+                        "su", "-c", "input keyevent 224"});
+            } catch (Exception ignored) {}
+        }
+    }
+
+    /** Screen off after 10 min without Fire TV / Windows requests. */
+    private void screenControl() {
+        if (screenOn && System.currentTimeMillis() - lastEventMs > 600000L) {
+            screenOn = false;
+            try {
+                Runtime.getRuntime().exec(new String[]{
+                        "su", "-c", "input keyevent 223"});
+                Log.i(TAG, "screen off (idle)");
+            } catch (Exception ignored) {}
         }
     }
 
@@ -190,6 +215,8 @@ public class TrackerService extends Service {
                         response = "missing app/state";
                     } else {
                         db.event(app, state, System.currentTimeMillis());
+                        lastEventMs = System.currentTimeMillis();
+                        wakeScreen();
                         response = "ok";
                     }
                 }
