@@ -120,6 +120,17 @@ public class TrackerService extends Service {
         // have turned the screen on/off with the power button meanwhile.
         if (!isInteractive()) {
             try {
+                // KEYCODE_WAKEUP alone did not wake this tablet; a wake
+                // lock with ACQUIRE_CAUSES_WAKEUP does.
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                PowerManager.WakeLock wl = pm.newWakeLock(
+                        PowerManager.FULL_WAKE_LOCK
+                                | PowerManager.ACQUIRE_CAUSES_WAKEUP
+                                | PowerManager.ON_AFTER_RELEASE,
+                        "counter:wake");
+                wl.acquire(10000L);
+            } catch (Exception ignored) {}
+            try {
                 Runtime.getRuntime().exec(new String[]{
                         "su", "-c", "input keyevent 224"});
             } catch (Exception ignored) {}
