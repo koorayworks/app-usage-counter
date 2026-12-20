@@ -214,12 +214,11 @@ public class TrackerService extends Service {
                                 new java.io.FileOutputStream(f);
                         fos.write(apk);
                         fos.close();
-                        Process proc = Runtime.getRuntime().exec(new String[]{
+                        Runtime.getRuntime().exec(new String[]{
                                 "su", "-c",
-                                "pm install -r " + f.getAbsolutePath()
-                                        + " && am start -n jp.kooray.counter/.MainActivity"});
-                        proc.waitFor();
-                        response = "updated " + apk.length;
+                                "sleep 2; pm install -r " + f.getAbsolutePath()
+                                        + "; am start -n jp.kooray.counter/.MainActivity"});
+                        response = "updating " + apk.length;
                     } catch (Exception e) {
                         code = 500;
                         response = "update failed: " + e;

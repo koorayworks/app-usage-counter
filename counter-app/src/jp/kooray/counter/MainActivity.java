@@ -25,6 +25,9 @@ public class MainActivity extends Activity {
     private Db db;
     private TextView body;
     private TextView totalView;
+    private TextView weekBody;
+    private LinearLayout page1;
+    private LinearLayout page2;
     private Handler handler = new Handler();
     private Runnable ticker = new Runnable() {
         public void run() {
@@ -51,21 +54,61 @@ public class MainActivity extends Activity {
         title.setTextSize(28);
         root.addView(title);
 
+        android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
+        root.addView(pages, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        page1 = new LinearLayout(this);
+        page1.setOrientation(LinearLayout.VERTICAL);
         totalView = new TextView(this);
         totalView.setTextColor(Color.rgb(255, 209, 102));
-        totalView.setTextSize(84);
+        totalView.setTextSize(220);
+        totalView.setSingleLine(true);
         totalView.setGravity(Gravity.CENTER);
-        totalView.setPadding(0, 8, 0, 8);
-        root.addView(totalView);
-
+        page1.addView(totalView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         ScrollView scroll = new ScrollView(this);
         body = new TextView(this);
         body.setTextColor(Color.rgb(230, 233, 240));
-        body.setTextSize(22);
+        body.setTextSize(26);
         body.setLineSpacing(6, 1.15f);
         scroll.addView(body);
-        root.addView(scroll, new LinearLayout.LayoutParams(
+        page1.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        pages.addView(page1);
+
+        page2 = new LinearLayout(this);
+        page2.setOrientation(LinearLayout.VERTICAL);
+        page2.setVisibility(View.GONE);
+        ScrollView scroll2 = new ScrollView(this);
+        weekBody = new TextView(this);
+        weekBody.setTextColor(Color.rgb(230, 233, 240));
+        weekBody.setTextSize(26);
+        weekBody.setLineSpacing(6, 1.2f);
+        scroll2.addView(weekBody);
+        page2.addView(scroll2);
+        pages.addView(page2);
+
+        final android.view.GestureDetector gd = new android.view.GestureDetector(
+                this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            public boolean onFling(android.view.MotionEvent e1,
+                    android.view.MotionEvent e2, float vx, float vy) {
+                if (e1 == null || e2 == null) return false;
+                float dx = e2.getX() - e1.getX();
+                if (Math.abs(dx) > 120 && Math.abs(vx) > 200) {
+                    boolean showWeek = dx > 0;
+                    page2.setVisibility(showWeek ? View.VISIBLE : View.GONE);
+                    page1.setVisibility(showWeek ? View.GONE : View.VISIBLE);
+                    return true;
+                }
+                return false;
+            }
+        });
+        root.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                return gd.onTouchEvent(e);
+            }
+        });
 
         Button settings = new Button(this);
         settings.setText("設定を開く");
@@ -127,7 +170,8 @@ public class MainActivity extends Activity {
 
         long totalSec = 0;
         for (Long v : today.values()) totalSec += v;
-        totalView.setText("合計 " + fmtDur(totalSec));
+        totalView.setText(String.format(Locale.US, "%d:%02d:%02d",
+                totalSec / 3600, (totalSec % 3600) / 60, totalSec % 60));
 
         StringBuilder sb = new StringBuilder();
         sb.append(dayFmt.format(new Date(now))).append("  ")
@@ -158,7 +202,9 @@ public class MainActivity extends Activity {
             sb.append("  ").append(s.app).append("\n");
         }
 
-        sb.append("\n― 直近7日 ―\n");
+        body.setText(sb.toString());
+        sb = new StringBuilder();
+        sb.append("― 直近7日 ―\n");
         SimpleDateFormat md = new SimpleDateFormat("M/d", Locale.JAPANESE);
         md.setTimeZone(Db.JST);
         for (int i = 6; i >= 0; i--) {
@@ -178,10 +224,12 @@ public class MainActivity extends Activity {
             }
         }
 
+        weekBody.setText(sb.toString());
+        sb = new StringBuilder();
         sb.append("\nこのタブレット: ").append(ip())
                 .append(":").append(TrackerService.PORT)
                 .append("  トークン: ").append(TrackerService.token(this))
                 .append("\n");
-        body.setText(sb.toString());
+        body.append(sb.toString());
     }
 }
