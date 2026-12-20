@@ -28,6 +28,8 @@ public class MainActivity extends Activity {
     private TextView weekBody;
     private LinearLayout page1;
     private LinearLayout page2;
+    private TextView breakView;
+    private long breakEndAt = 0;
     private Handler handler = new Handler();
     private Runnable ticker = new Runnable() {
         public void run() {
@@ -89,6 +91,14 @@ public class MainActivity extends Activity {
         page2.addView(scroll2);
         pages.addView(page2);
 
+        breakView = new TextView(this);
+        breakView.setTextColor(Color.rgb(120, 220, 160));
+        breakView.setTextSize(200);
+        breakView.setGravity(Gravity.CENTER);
+        breakView.setBackgroundColor(Color.rgb(16, 18, 24));
+        breakView.setVisibility(View.GONE);
+        pages.addView(breakView);
+
         final android.view.GestureDetector gd = new android.view.GestureDetector(
                 this, new android.view.GestureDetector.SimpleOnGestureListener() {
             public boolean onFling(android.view.MotionEvent e1,
@@ -113,6 +123,33 @@ public class MainActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.RIGHT);
+        Button breakBtn = new Button(this);
+        breakBtn.setText("休憩");
+        breakBtn.setTextSize(12);
+        breakBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (breakEndAt > 0) {
+                    breakEndAt = 0;
+                    breakView.setVisibility(View.GONE);
+                    return;
+                }
+                final String[] choices = {"5分", "10分", "15分", "30分"};
+                final int[] mins = {5, 10, 15, 30};
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("休憩時間")
+                        .setItems(choices,
+                                new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                breakEndAt = System.currentTimeMillis()
+                                        + mins[w] * 60000L;
+                                breakView.setVisibility(View.VISIBLE);
+                                refresh();
+                            }
+                        })
+                        .show();
+            }
+        });
+        buttons.addView(breakBtn);
         Button reset = new Button(this);
         reset.setText("リセット");
         reset.setTextSize(12);
@@ -218,6 +255,23 @@ public class MainActivity extends Activity {
         SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.JAPANESE);
         hm.setTimeZone(Db.JST);
 
+        if (breakEndAt > 0) {
+            long remain = (breakEndAt - now + 999) / 1000;
+            if (remain <= 0) {
+                breakEndAt = 0;
+                breakView.setVisibility(View.GONE);
+                try {
+                    android.media.RingtoneManager.getRingtone(
+                            MainActivity.this,
+                            android.media.RingtoneManager.getDefaultUri(
+                                    android.media.RingtoneManager.TYPE_ALARM))
+                            .play();
+                } catch (Exception ignored) {}
+            } else {
+                breakView.setText(String.format(Locale.US, "%d:%02d",
+                        remain / 60, remain % 60));
+            }
+        }
         long totalSec = 0;
         for (Long v : today.values()) totalSec += v;
         totalView.setText(String.format(Locale.US, "%d:%02d:%02d",
