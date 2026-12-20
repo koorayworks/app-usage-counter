@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         page1.setOrientation(LinearLayout.VERTICAL);
         totalView = new TextView(this);
         totalView.setTextColor(Color.rgb(255, 209, 102));
-        totalView.setTextSize(205);
+        totalView.setTextSize(245);
         totalView.setSingleLine(true);
         totalView.setGravity(Gravity.CENTER);
         page1.addView(totalView, new LinearLayout.LayoutParams(
