@@ -24,6 +24,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private Db db;
     private TextView body;
+    private TextView totalView;
     private Handler handler = new Handler();
     private Runnable ticker = new Runnable() {
         public void run() {
@@ -49,6 +50,13 @@ public class MainActivity extends Activity {
         title.setTextColor(Color.WHITE);
         title.setTextSize(28);
         root.addView(title);
+
+        totalView = new TextView(this);
+        totalView.setTextColor(Color.rgb(255, 209, 102));
+        totalView.setTextSize(84);
+        totalView.setGravity(Gravity.CENTER);
+        totalView.setPadding(0, 8, 0, 8);
+        root.addView(totalView);
 
         ScrollView scroll = new ScrollView(this);
         body = new TextView(this);
@@ -116,6 +124,10 @@ public class MainActivity extends Activity {
         dayFmt.setTimeZone(Db.JST);
         SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.JAPANESE);
         hm.setTimeZone(Db.JST);
+
+        long totalSec = 0;
+        for (Long v : today.values()) totalSec += v;
+        totalView.setText("合計 " + fmtDur(totalSec));
 
         StringBuilder sb = new StringBuilder();
         sb.append(dayFmt.format(new Date(now))).append("  ")

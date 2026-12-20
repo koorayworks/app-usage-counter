@@ -173,6 +173,31 @@ public class TrackerService extends Service {
                 } else {
                     response = "app-usage-counter:" + hmac(token(this), nonce);
                 }
+            } else if ("/update".equals(path)) {
+                if (!token(this).equals(params.get("token"))) {
+                    code = 403;
+                    response = "bad token";
+                } else {
+                    try {
+                        byte[] apk = android.util.Base64.decode(body.trim(),
+                                android.util.Base64.DEFAULT);
+                        java.io.File f = new java.io.File(
+                                getExternalFilesDir(null), "update.apk");
+                        java.io.FileOutputStream fos =
+                                new java.io.FileOutputStream(f);
+                        fos.write(apk);
+                        fos.close();
+                        Process proc = Runtime.getRuntime().exec(new String[]{
+                                "su", "-c",
+                                "pm install -r " + f.getAbsolutePath()
+                                        + " && am start -n jp.kooray.counter/.MainActivity"});
+                        proc.waitFor();
+                        response = "updated " + apk.length;
+                    } catch (Exception e) {
+                        code = 500;
+                        response = "update failed: " + e;
+                    }
+                }
             } else if ("/api/summary".equals(path)) {
                 type = "application/json; charset=utf-8";
                 response = summaryJson();
