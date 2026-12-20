@@ -117,9 +117,9 @@ public class TrackerService extends Service {
         }
     }
 
-    /** Screen off after 10 min without Fire TV / Windows requests. */
+    /** Screen off after 3 min without Fire TV / Windows requests. */
     private void screenControl() {
-        if (screenOn && System.currentTimeMillis() - lastEventMs > 600000L) {
+        if (screenOn && System.currentTimeMillis() - lastEventMs > 180000L) {
             screenOn = false;
             try {
                 Runtime.getRuntime().exec(new String[]{
