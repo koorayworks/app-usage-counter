@@ -64,6 +64,10 @@ public class Db extends SQLiteOpenHelper {
     }
 
     /** Close open sessions whose heartbeat stopped long ago (PC sleep/off). */
+    public synchronized void resetAll() {
+        getWritableDatabase().delete("sessions", null, null);
+    }
+
     public synchronized void closeStale(long now, long timeoutMs) {
         SQLiteDatabase db = getWritableDatabase();
         Cursor cur = db.rawQuery(

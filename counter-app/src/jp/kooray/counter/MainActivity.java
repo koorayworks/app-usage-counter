@@ -110,14 +110,38 @@ public class MainActivity extends Activity {
             }
         });
 
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.RIGHT);
+        Button reset = new Button(this);
+        reset.setText("リセット");
+        reset.setTextSize(12);
+        reset.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setMessage("記録を全部消しますか？")
+                        .setPositiveButton("消す",
+                                new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                db.resetAll();
+                                refresh();
+                            }
+                        })
+                        .setNegativeButton("やめる", null)
+                        .show();
+            }
+        });
+        buttons.addView(reset);
         Button settings = new Button(this);
-        settings.setText("設定を開く");
+        settings.setText("設定");
+        settings.setTextSize(12);
         settings.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
             }
         });
-        root.addView(settings);
+        buttons.addView(settings);
+        root.addView(buttons);
 
         setContentView(root);
     }
