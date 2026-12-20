@@ -30,6 +30,8 @@ public class MainActivity extends Activity {
     private LinearLayout page2;
     private TextView breakView;
     private long breakEndAt = 0;
+    private long breakFrozenTotal = -1;
+    private long breakOffsetSec = 0;
     private Handler handler = new Handler();
     private Runnable ticker = new Runnable() {
         public void run() {
@@ -125,13 +127,16 @@ public class MainActivity extends Activity {
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         Button breakBtn = new Button(this);
         breakBtn.setText("休憩");
-        breakBtn.setTextSize(28);
-        breakBtn.setPadding(48, 24, 48, 24);
+        breakBtn.setTextSize(40);
+        breakBtn.setPadding(72, 36, 72, 36);
+        breakBtn.setBackgroundColor(Color.rgb(46, 160, 90));
+        breakBtn.setTextColor(Color.WHITE);
         breakBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (breakEndAt > 0) {
                     breakEndAt = 0;
                     breakView.setVisibility(View.GONE);
+                    endBreak();
                     return;
                 }
                 final String[] choices = {"5分", "10分", "15分", "30分", "60分"};
@@ -143,6 +148,7 @@ public class MainActivity extends Activity {
                             public void onClick(android.content.DialogInterface d, int w) {
                                 breakEndAt = System.currentTimeMillis()
                                         + mins[w] * 60000L;
+                                breakFrozenTotal = currentTotalSec();
                                 breakView.setVisibility(View.VISIBLE);
                                 refresh();
                             }
@@ -244,6 +250,24 @@ public class MainActivity extends Activity {
         return s + "秒";
     }
 
+    private long currentTotalSec() {
+        long now = System.currentTimeMillis();
+        long dayStart = Db.jstDayStart(now);
+        long resetAt = getSharedPreferences("counter", MODE_PRIVATE)
+                .getLong("displayResetAt", 0);
+        long from = Math.max(dayStart, resetAt);
+        long total = 0;
+        for (Long v : db.totals(from, dayStart + 86400000L, now).values()) total += v;
+        return total;
+    }
+
+    private void endBreak() {
+        if (breakFrozenTotal >= 0) {
+            breakOffsetSec += Math.max(0, currentTotalSec() - breakFrozenTotal);
+            breakFrozenTotal = -1;
+        }
+    }
+
     private void refresh() {
         long now = System.currentTimeMillis();
         long dayStart = Db.jstDayStart(now);
@@ -263,6 +287,7 @@ public class MainActivity extends Activity {
             if (remain <= 0) {
                 breakEndAt = 0;
                 breakView.setVisibility(View.GONE);
+                endBreak();
                 try {
                     android.media.RingtoneManager.getRingtone(
                             MainActivity.this,
@@ -277,8 +302,11 @@ public class MainActivity extends Activity {
         }
         long totalSec = 0;
         for (Long v : today.values()) totalSec += v;
+        long shownSec = breakEndAt > 0 && breakFrozenTotal >= 0
+                ? breakFrozenTotal
+                : Math.max(0, totalSec - breakOffsetSec);
         totalView.setText(String.format(Locale.US, "%d:%02d:%02d",
-                totalSec / 3600, (totalSec % 3600) / 60, totalSec % 60));
+                shownSec / 3600, (shownSec % 3600) / 60, shownSec % 60));
 
         StringBuilder sb = new StringBuilder();
         sb.append(dayFmt.format(new Date(now))).append("  ")
