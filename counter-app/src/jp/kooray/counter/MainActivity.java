@@ -122,10 +122,11 @@ public class MainActivity extends Activity {
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
-        buttons.setGravity(Gravity.RIGHT);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
         Button breakBtn = new Button(this);
         breakBtn.setText("休憩");
-        breakBtn.setTextSize(12);
+        breakBtn.setTextSize(28);
+        breakBtn.setPadding(48, 24, 48, 24);
         breakBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (breakEndAt > 0) {
@@ -150,6 +151,8 @@ public class MainActivity extends Activity {
             }
         });
         buttons.addView(breakBtn);
+        View spacer = new View(this);
+        buttons.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
         Button reset = new Button(this);
         reset.setText("リセット");
         reset.setTextSize(12);
