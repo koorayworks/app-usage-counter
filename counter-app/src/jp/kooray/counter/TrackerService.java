@@ -69,12 +69,39 @@ public class TrackerService extends Service {
                     try {
                         Thread.sleep(10000);
                         db.closeStale(System.currentTimeMillis(), 25000);
+                        chargeControl();
                     } catch (InterruptedException e) {
                         return;
                     }
                 }
             }
         }, "stale").start();
+    }
+
+    private Boolean chargingOn = null;
+
+    /** Keep battery between 75-80% while plugged in (bypass-ish). */
+    private void chargeControl() {
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.FileReader("/sys/class/power_supply/Battery/capacity"));
+            int cap = Integer.parseInt(r.readLine().trim());
+            r.close();
+            Boolean want = null;
+            if (cap >= 80) want = Boolean.FALSE;
+            else if (cap <= 75) want = Boolean.TRUE;
+            if (want != null && !want.equals(chargingOn)) {
+                Process proc = Runtime.getRuntime().exec(new String[]{
+                        "su", "-c",
+                        "echo " + (want ? "1" : "0")
+                                + " > /sys/class/hw_power/charger/charge_data/enable_charger"});
+                proc.waitFor();
+                chargingOn = want;
+                Log.i(TAG, "charge " + (want ? "on" : "off") + " cap=" + cap);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "chargeControl", e);
+        }
     }
 
     @Override
