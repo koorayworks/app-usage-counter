@@ -17,8 +17,13 @@ using System.Runtime.InteropServices;
 public class Fg {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
 }
 "@
+
+# Hide own console so it never pops to the foreground.
+[void][Fg]::ShowWindow([Fg]::GetConsoleWindow(), 0)
 
 function Find-Tablet {
     $ip = (Get-NetIPAddress -AddressFamily IPv4 |
