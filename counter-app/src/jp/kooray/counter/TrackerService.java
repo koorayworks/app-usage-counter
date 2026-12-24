@@ -115,6 +115,23 @@ public class TrackerService extends Service {
         return pm != null && pm.isInteractive();
     }
 
+    /** Sender includes epoch seconds; fix tablet clock if off by >60s. */
+    private void syncTime(String ts) {
+        if (ts == null) return;
+        try {
+            long senderMs = Long.parseLong(ts) * 1000L;
+            long now = System.currentTimeMillis();
+            if (Math.abs(senderMs - now) > 60000L) {
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(
+                        "MMddHHmmyyyy.ss", java.util.Locale.US);
+                f.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Tokyo"));
+                String cmd = "date " + f.format(new java.util.Date(senderMs));
+                Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
+                Log.i(TAG, "clock synced: " + cmd);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void wakeScreen() {
         // Ask the system instead of trusting a cached flag: the user may
         // have turned the screen on/off with the power button meanwhile.
@@ -249,6 +266,7 @@ public class TrackerService extends Service {
                         code = 400;
                         response = "missing app/state";
                     } else {
+                        syncTime(params.get("ts"));
                         db.event(app, state, System.currentTimeMillis());
                         lastEventMs = System.currentTimeMillis();
                         wakeScreen();

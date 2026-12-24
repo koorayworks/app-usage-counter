@@ -131,7 +131,7 @@ public class WatchService extends Service {
         try {
             String url = "http://" + tablet + "/event?app="
                     + URLEncoder.encode("YouTube", "UTF-8")
-                    + "&state=" + state + "&token=" + token;
+                    + "&state=" + state + "&ts=" + (System.currentTimeMillis() / 1000L) + "&token=" + token;
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(2000);
             conn.setReadTimeout(2000);

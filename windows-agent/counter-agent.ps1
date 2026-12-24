@@ -53,7 +53,7 @@ function Send-Event($app, $state) {
     if (-not $script:Tablet) { $script:Tablet = Find-Tablet }
     if (-not $script:Tablet) { return }
     try {
-        $url = "http://$script:Tablet/event?app=$([uri]::EscapeDataString($app))&state=$state&token=$Token"
+        $url = "http://$script:Tablet/event?app=$([uri]::EscapeDataString($app))&state=$state&ts=$([DateTimeOffset]::Now.ToUnixTimeSeconds())&token=$Token"
         Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3 | Out-Null
     } catch {
         $script:Tablet = $null
