@@ -49,12 +49,16 @@ function Find-Tablet {
     return $null
 }
 
+# Accept a bare IP in $Tablet by adding the port.
+if ($Tablet -and $Tablet -notlike "*:*") { $Tablet = "${Tablet}:8765" }
+$script:Web = New-Object System.Net.WebClient
+
 function Send-Event($app, $state) {
     if (-not $script:Tablet) { $script:Tablet = Find-Tablet }
     if (-not $script:Tablet) { return }
     try {
         $url = "http://$script:Tablet/event?app=$([uri]::EscapeDataString($app))&state=$state&ts=$([DateTimeOffset]::Now.ToUnixTimeSeconds())&token=$Token"
-        Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3 | Out-Null
+        $script:Web.DownloadString($url) | Out-Null
     } catch {
         $script:Tablet = $null
     }
